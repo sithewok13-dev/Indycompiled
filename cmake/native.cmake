@@ -1,10 +1,13 @@
-# Native build (Linux, Android): the engine with SDL3 for window, input and sound, and OpenGL ES 3 for rendering.
+# Native build (Linux, Android, iOS): the engine with SDL3 for window, input and sound, and OpenGL ES 3 for rendering.
 # No Win32 and no Indy3D.exe. Included from the top-level CMakeLists.txt when the target isn't Windows; the module
 # CMakeLists.txt files pick their SDL/native sources (J3D_GLES).
 
 cmake_policy(SET CMP0079 NEW) # link libraries to targets of other directories (Indycompiled block below)
 set(JONES3D_STANDALONE ON)
 add_compile_definitions(J3D_STANDALONE _GNU_SOURCE)
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS") # iOS: ANGLE, UIKit frameworks and the app bundle (cmake/ios.cmake)
+    include("${CMAKE_SOURCE_DIR}/cmake/ios.cmake")
+endif()
 
 if(ANDROID)
     # Gradle builds the ABIs at the same time: cap the parallel compile jobs per ABI

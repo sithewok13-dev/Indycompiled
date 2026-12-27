@@ -18,8 +18,15 @@
 #ifdef __ANDROID__
 #include <std/SDL/stdAndroidSDL.h>
 #endif
+#ifdef INDY_IOS
+#include <std/SDL/stdIosSDL.h>
+#endif
 
+#ifdef INDY_IOS
+static const char* appName = "Infernal Machine";
+#else
 static const char* appName = "Open Jones 3D";
+#endif
 
 static int J3DAPI Startup(const char* aCmd)
 {
@@ -43,6 +50,13 @@ int main(int argc, char* argv[])
 
 #ifdef __ANDROID__
     if ( stdAndroid_PrepareDataDir() ) // game data: APK assets and internal storage; makes Resource/ the working dir
+    {
+        return 1;
+    }
+#endif
+
+#ifdef INDY_IOS
+    if ( stdIos_PrepareDataDir() ) // game data in Documents (the Files app); makes its folder the working dir
     {
         return 1;
     }

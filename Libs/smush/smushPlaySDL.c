@@ -3,6 +3,9 @@
 #include "smushPlatform.h"
 
 #include <SDL3/SDL.h>
+#ifdef INDY_IOS
+#include <std/SDL/stdIosSDL.h>
+#endif
 #include <stdio.h>
 
 static SDL_AudioStream* SmushSDL_pStream;
@@ -83,12 +86,16 @@ uint64_t SmushPlatform_GetTimeUsec(void)
 
 void SmushPlatform_Wait(uint32_t usec)
 {
+#ifdef INDY_IOS
+    stdIos_Wait((uint64_t)usec * 1000u); // on the main thread: runs the run loop (UIKit's touches)
+#else
     if ( usec < 1000 )
     {
         SDL_Delay(0);
         return;
     }
     SDL_DelayNS((uint64_t)usec * 1000u);
+#endif
 }
 
 void* SmushPlatform_OpenFile(const char* pFilename)

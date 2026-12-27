@@ -1,0 +1,170 @@
+# iOS: builds the game for iPhone and iPad (arm64, iOS 18+) and packs an UNSIGNED .ipa, kept as this run's
+# artifact. Nothing is published: no release, no AltStore / SideStore source (that waits for the owner's go).
+#
+# The app carries no game data. Players copy their own copy of the game into Files > On My iPhone >
+# Infernal Machine (std/SDL/stdIosSDL.c); the "No game data in the app" step fails the run if a game file ever
+# ends up inside it.
+#
+# Rendering goes through ANGLE (OpenGL ES on Metal), as in the owner's Jedi Knight port
+# (sithewok13-dev/openjkdf2-ios): this workflow builds ANGLE with depot_tools and caches it. The first run takes a
+# long time; later runs restore it in seconds. Change ANGLE_REV or bump ANGLE_CACHE_VERSION to rebuild it.
+
+name: iOS IPA
+
+on:
+  push:
+    branches: [ios]
+    paths-ignore: ['**.md', 'Docs/**']
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # ANGLE branch chromium/8060, the revision the Jedi Knight port uses
+  ANGLE_REV: 4b7308a36376199c095ccb0ab69b773daa8b9fbe
+  ANGLE_CACHE_VERSION: v1
+  # Must match between ANGLE and the game: dyld refuses a framework built for a newer iOS than the phone's
+  IOS_DEPLOYMENT_TARGET: '18.0'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 330
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # The build stamp: run number and date (UTC), in Info.plist (SWBuildNumber, SWBuildDate)
+      - name: Build stamp
+        run: |
+          echo "SW_BUILD_NUMBER=${{ github.run_number }}" >> "$GITHUB_ENV"
+          echo "SW_BUILD_DATE=$(date -u +%Y-%m-%d)" >> "$GITHUB_ENV"
+
+      - name: Select newest Xcode
+        run: |
+          set -e
+          XCODE=$(ls -d /Applications/Xcode_*.app | grep -iv beta | sort -V | tail -1)
+          echo "Using $XCODE"
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Restore ANGLE from cache
+        id: angle-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: angle-prebuilt
+          key: angle-ios-arm64-${{ env.ANGLE_REV }}-ios${{ env.IOS_DEPLOYMENT_TARGET }}-${{ env.ANGLE_CACHE_VERSION }}
+
+      - name: Free disk space for ANGLE checkout
+        if: steps.angle-cache.outputs.cache-hit != 'true'
+        run: |
+          df -h /
+          sudo rm -rf ~/Library/Android /usr/local/share/dotnet ~/.dotnet /usr/local/lib/node_modules || true
+          df -h /
+
+      - name: Build ANGLE (cache miss only)
+        if: steps.angle-cache.outputs.cache-hit != 'true'
+        run: |
+          set -ex
+          git clone --depth 1 https://chromium.googlesource.com/chromium/tools/depot_tools.git "$RUNNER_TEMP/depot_tools"
+          export PATH="$RUNNER_TEMP/depot_tools:$PATH"
+          mkdir -p "$RUNNER_TEMP/angle" && cd "$RUNNER_TEMP/angle"
+          git init -q
+          git fetch --depth 1 https://github.com/google/angle "$ANGLE_REV"
+          git checkout -q FETCH_HEAD
+          cat > .gclient <<'EOF'
+          solutions = [
+            {
+              "name": ".",
+              "url": "https://chromium.googlesource.com/angle/angle.git",
+              "deps_file": "DEPS",
+              "managed": False,
+              "custom_deps": {},
+              "custom_vars": {
+                "checkout_angle_dawn_deps": False,
+              },
+            },
+          ]
+          target_os = ["ios"]
+          EOF
+          gclient sync --no-history --shallow -j8
+          gn gen out/ios --args="
+            is_debug=false
+            is_component_build=false
+            symbol_level=0
+            target_os=\"ios\"
+            target_cpu=\"arm64\"
+            target_environment=\"device\"
+            ios_deployment_target=\"$IOS_DEPLOYMENT_TARGET\"
+            ios_enable_code_signing=false
+            angle_enable_vulkan=false
+            angle_enable_swiftshader=false
+            angle_enable_wgpu=false
+            angle_build_tests=false
+          "
+          autoninja -C out/ios libEGL libGLESv2
+          DEST="$GITHUB_WORKSPACE/angle-prebuilt"
+          mkdir -p "$DEST/out/ios"
+          cp -R include "$DEST/include"
+          cp -R out/ios/libEGL.framework out/ios/libGLESv2.framework "$DEST/out/ios/"
+          ls -la "$DEST/out/ios"/*.framework
+
+      - name: Save ANGLE to cache
+        # Right away, so a later failure in the game's build doesn't throw away the slow ANGLE build
+        if: steps.angle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: angle-prebuilt
+          key: ${{ steps.angle-cache.outputs.cache-primary-key }}
+
+      - name: Install Ninja
+        run: brew install ninja
+
+      - name: Build the game for iOS (arm64 device)
+        run: |
+          set -e
+          export ANGLE_ROOT="$GITHUB_WORKSPACE/angle-prebuilt"
+          export IOS_BUNDLE_VERSION="${{ github.run_number }}"
+          cmake -S . -B Build/ios -G Ninja --toolchain cmake/toolchains/ios-arm64.cmake \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          cmake --build Build/ios -- -k 0 2>&1 | tee build.log | grep -E 'error|warning: implicit|FAILED|Built ' || true
+          test "${PIPESTATUS[0]}" = 0 || { grep -E -B2 -A6 'error:' build.log | head -200; exit 1; }
+          test -x Build/ios/InfernalMachine.app/InfernalMachine
+
+      - name: No game data in the app
+        run: |
+          set -e
+          APP=Build/ios/InfernalMachine.app
+          BAD=$(find "$APP" -type f \( -iname '*.gob' -o -iname '*.goo' -o -iname '*.cnd' -o -iname '*.ndy' \
+                 -o -iname '*.mat' -o -iname '*.3do' -o -iname '*.key' -o -iname '*.snm' -o -iname '*.wav' \
+                 -o -iname '*.exe' -o -iname '*.zip' -o -iname '*.kfg' \) | head -20)
+          if [ -n "$BAD" ]; then echo "::error title=Game data in the app::$BAD"; exit 1; fi
+          SIZE=$(du -sm "$APP" | cut -f1)
+          echo "App size: ${SIZE} MB"
+          if [ "$SIZE" -gt 150 ]; then echo "::error title=App too big::${SIZE} MB: game data in it?"; exit 1; fi
+
+      - name: Package unsigned IPA
+        run: |
+          set -e
+          rm -rf Payload InfernalMachine-iOS-unsigned.ipa
+          mkdir Payload
+          cp -R Build/ios/InfernalMachine.app Payload/
+          zip -qry InfernalMachine-iOS-unsigned.ipa Payload
+          ls -la InfernalMachine-iOS-unsigned.ipa
+          plutil -p Payload/InfernalMachine.app/Info.plist | grep -E 'CFBundleIdentifier|CFBundleExecutable|MinimumOSVersion|CFBundleVersion|SWBuild'
+          otool -L Payload/InfernalMachine.app/InfernalMachine | head -30
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: InfernalMachine-iOS-unsigned-ipa
+          path: InfernalMachine-iOS-unsigned.ipa
+          if-no-files-found: error

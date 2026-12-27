@@ -1,6 +1,9 @@
 // Native builds: the display module on SDL3 and OpenGL ES 3.0 (stdDisplayDX9.c is the Windows one). One display
 // device, the video modes of the primary screen, a 32-bit back buffer (X8R8G8B8, as the DirectX 9 build) that is the
 // window's GL framebuffer. Locking the back buffer (movies) reads it into memory; unlocking draws it back.
+#ifdef INDY_IOS
+#include "stdIosSDL.h" // the GL context through ANGLE
+#endif
 #include "stdGLES.h"
 
 #include <std/General/std.h>
@@ -212,7 +215,11 @@ void stdDisplay_Close(void)
     if ( stdDisplay_glDevice.context )
     {
         if ( stdDisplay_pfRelease ) stdDisplay_pfRelease(&stdDisplay_glDevice);
+#ifdef INDY_IOS
+        stdIos_DestroyGLContext();
+#else
         SDL_GL_DestroyContext(stdDisplay_glDevice.context);
+#endif
         stdDisplay_glDevice.context = NULL;
         stdDisplay_blitProgram = stdDisplay_blitTexture = stdDisplay_blitVao = 0;
     }
@@ -318,7 +325,11 @@ static bool stdDisplay_InitGL(void)
     SDL_Window* pWindow = stdDisplay_GetSDLWindow();
     if ( !stdDisplay_glDevice.context )
     {
+#ifdef INDY_IOS
+        stdDisplay_glDevice.context = stdIos_CreateGLContext(pWindow) ? (SDL_GLContext)(intptr_t)1 : NULL; // non-NULL: made
+#else
         stdDisplay_glDevice.context = SDL_GL_CreateContext(pWindow);
+#endif
         if ( !stdDisplay_glDevice.context )
         {
             STDLOG_ERROR("Error creating OpenGL ES 3 context: %s\n", SDL_GetError());
@@ -334,8 +345,12 @@ static bool stdDisplay_InitGL(void)
         stdDisplay_aDevices[0].caps.maxTextureSize = stdDisplay_maxTextureSize;
     }
 
+#ifdef INDY_IOS
+    stdIos_SetSwapInterval(stdDisplay_bNoSync ? 0 : 1); // (current since it was made)
+#else
     SDL_GL_MakeCurrent(pWindow, stdDisplay_glDevice.context);
     SDL_GL_SetSwapInterval(stdDisplay_bNoSync ? 0 : 1);
+#endif
 
     if ( !stdDisplay_blitProgram )
     {
@@ -692,7 +707,11 @@ void stdDisplay_DisableVSync(bool bDisable)
     stdDisplay_bNoSync = bDisable;
     if ( stdDisplay_glDevice.context )
     {
+#ifdef INDY_IOS
+        stdIos_SetSwapInterval(bDisable ? 0 : 1);
+#else
         SDL_GL_SetSwapInterval(bDisable ? 0 : 1);
+#endif
     }
 }
 
@@ -703,7 +722,11 @@ int stdDisplay_Update(void)
         return 1;
     }
     std3D_FlushDraws();
+#ifdef INDY_IOS
+    stdIos_SwapBuffers();
+#else
     SDL_GL_SwapWindow(stdDisplay_GetSDLWindow());
+#endif
 
     // INDY_FPS_LOG: frames per second to stderr every 5 seconds (performance checks on devices)
     static int bFpsLog = -1;

@@ -16,6 +16,9 @@
 #ifdef __ANDROID__
 #include <std/SDL/stdAndroidSDL.h>
 #endif
+#ifdef INDY_IOS
+#include <std/SDL/stdIosSDL.h>
+#endif
 
 #undef fopen // the C library's, wrapped by J3D_fopen
 
@@ -518,7 +521,11 @@ void J3D_GetLocalTime(SYSTEMTIME* pTime)
 
 void J3D_Sleep(DWORD msec)
 {
+#ifdef INDY_IOS
+    stdIos_Wait((uint64_t)msec * 1000000u); // the main thread runs its run loop (UIKit's touches)
+#else
     usleep((useconds_t)msec * 1000u);
+#endif
 }
 
 // ---- misc ----------------------------------------------------------------------------------------------------

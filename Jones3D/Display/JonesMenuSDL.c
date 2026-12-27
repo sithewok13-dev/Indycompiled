@@ -15,6 +15,9 @@
 #include <wkernel/wkernel.h>
 
 #include <SDL3/SDL.h>
+#ifdef INDY_IOS
+#include <std/SDL/stdIosSDL.h>
+#endif
 #include <math.h>
 
 #define JONESMENU_STICK_THRESHOLD    0.6f
@@ -176,7 +179,11 @@ void JonesMenu_End(void)
         {
             break;
         }
+#ifdef INDY_IOS
+        stdIos_Wait(10000000u); // runs the run loop (UIKit's touches)
+#else
         SDL_Delay(10);
+#endif
     }
 
     if ( JonesMenu_bOpenedControls )

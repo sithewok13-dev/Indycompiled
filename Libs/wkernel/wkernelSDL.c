@@ -261,7 +261,16 @@ int J3DAPI wkernel_Run(HINSTANCE hinstance, HINSTANCE hPrevInstance, LPSTR lpCmd
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
     SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
+#ifdef INDY_IOS
+    // iOS: a full-screen landscape window with a CAMetalLayer, on which ANGLE draws (std/SDL/stdIosSDL.c); the home
+    // bar only comes back on a second swipe, so swipes near it stay with the game
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+    SDL_SetHint(SDL_HINT_IOS_HIDE_HOME_INDICATOR, "2");
+    wkernel_pWindow = SDL_CreateWindow(lpWindowName, 640, 480,
+                                       SDL_WINDOW_METAL | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_BORDERLESS | SDL_WINDOW_HIDDEN);
+#else
     wkernel_pWindow = SDL_CreateWindow(lpWindowName, 640, 480, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
+#endif
     if ( !wkernel_pWindow )
     {
         fprintf(stderr, "ERROR: wkernel_Run: SDL_CreateWindow failed: %s\n", SDL_GetError());
@@ -269,7 +278,7 @@ int J3DAPI wkernel_Run(HINSTANCE hinstance, HINSTANCE hPrevInstance, LPSTR lpCmd
         return -1;
     }
 
-#ifndef __ANDROID__
+#if !defined(__ANDROID__) && !defined(INDY_IOS)
     SDL_StartTextInput(wkernel_pWindow); // typed characters (WM_CHAR) for the console; on Android it would open the on-screen keyboard
 #endif
     stdWin95_SetWindow((HWND)wkernel_pWindow);

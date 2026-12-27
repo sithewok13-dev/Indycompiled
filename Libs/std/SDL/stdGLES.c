@@ -2,6 +2,12 @@
 #include "stdGLES.h"
 
 #include <SDL3/SDL.h>
+#ifdef INDY_IOS
+#include "stdIosSDL.h"
+#define STDGLES_GETPROC(name) stdIos_GetProcAddress(name) // ANGLE (iOS)
+#else
+#define STDGLES_GETPROC(name) SDL_GL_GetProcAddress(name)
+#endif
 #include <string.h>
 
 #define STDGLES_DEFINE(ret, name, args) PFN_##name name = NULL;
@@ -12,7 +18,7 @@ bool stdGLES_LoadFunctions(void)
 {
     bool bOk = true;
 #define STDGLES_LOAD(ret, name, args) \
-    name = (PFN_##name)SDL_GL_GetProcAddress(#name); \
+    name = (PFN_##name)STDGLES_GETPROC(#name); \
     if ( !name ) { SDL_Log("OpenGL ES function %s not found", #name); bOk = false; }
     STDGLES_FUNCTIONS(STDGLES_LOAD)
 #undef STDGLES_LOAD
