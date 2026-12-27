@@ -403,6 +403,13 @@ int J3DAPI stdDisplay_SetMode(size_t modeNum, int bFullscreen, size_t numBackBuf
     int width  = (int)stdDisplay_pCurVideoMode->rasterInfo.width;
     int height = (int)stdDisplay_pCurVideoMode->rasterInfo.height;
 
+#ifdef INDY_IOS
+    // iOS: always the whole screen at its own pixel size (the window is SDL_WINDOW_HIGH_PIXEL_DENSITY): the game's
+    // video modes (640x480 by default) would only be scaled up; the back buffer below takes the window's pixels
+    bFullscreen = true;
+    SDL_SetWindowFullscreenMode(pWindow, NULL);
+    SDL_SetWindowFullscreen(pWindow, true);
+#else
     if ( bFullscreen )
     {
         SDL_DisplayMode mode;
@@ -422,6 +429,7 @@ int J3DAPI stdDisplay_SetMode(size_t modeNum, int bFullscreen, size_t numBackBuf
         SDL_SetWindowSize(pWindow, width, height);
         SDL_SetWindowPosition(pWindow, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
     }
+#endif
     SDL_ShowWindow(pWindow);
     SDL_SyncWindow(pWindow);
 
@@ -433,6 +441,12 @@ int J3DAPI stdDisplay_SetMode(size_t modeNum, int bFullscreen, size_t numBackBuf
     // The back buffer is the window's framebuffer
     int pixelW = width, pixelH = height;
     SDL_GetWindowSizeInPixels(pWindow, &pixelW, &pixelH);
+    {
+        int winW = 0, winH = 0;
+        SDL_GetWindowSize(pWindow, &winW, &winH);
+        STDLOG_STATUS("Back buffer %dx%d pixels (window %dx%d, scale %.2f, mode %dx%d %s)\n", pixelW, pixelH, winW, winH,
+                      SDL_GetWindowDisplayScale(pWindow), width, height, bFullscreen ? "fullscreen" : "windowed");
+    }
     stdDisplay_SetupBackBuffer((uint32_t)pixelW, (uint32_t)pixelH);
     stdDisplay_pCurVideoMode->rasterInfo.width  = (uint32_t)pixelW;
     stdDisplay_pCurVideoMode->rasterInfo.height = (uint32_t)pixelH;

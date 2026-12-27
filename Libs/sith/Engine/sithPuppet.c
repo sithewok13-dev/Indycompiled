@@ -337,28 +337,24 @@ void J3DAPI sithPuppet_RemoveAllTracks(SithThing* pThing)
 {
     SITH_ASSERTREL(pThing && pThing->renderData.pPuppet);
 
-    SithPuppetTrack* pNextTrack;
-    for ( SithPuppetTrack* pTrack = pThing->pPuppetState->pFirstTrack; pTrack; pTrack = pNextTrack )
+    // INDY: rdPuppet_RemoveTrack calls the track's callback, and sithPuppet_DefaultCallback can free or add other
+    // tracks of this list on the way (sithPuppet_FinishForceMove, sithPuppet_PlayMode -> sithPuppet_FreeTrack). The
+    // original loop kept the next track's pointer across that call and relied on freed memory still reading 0xDD.
+    // Apple's allocator reuses a freed block at once, so on iOS that freed a track twice (stdMemory_Free's assert in
+    // ledge moves). Now it always takes the list's head again after each callback, and frees a track only while it
+    // is still in the list (sithPuppet_FreeTrack). Tracks a callback adds are removed too (the old loop dropped them
+    // from the list without freeing them).
+    for ( size_t guard = 0; pThing->pPuppetState->pFirstTrack && guard < 256; ++guard )
     {
-        if ( pTrack == STDMEMORY_FREEDPTR )
+        SithPuppetTrack* pTrack = pThing->pPuppetState->pFirstTrack;
+        if ( pTrack == STDMEMORY_FREEDPTR || pTrack->trackNum == (int)STDMEMORY_FREEDPTR )
         {
             SITHLOG_ERROR("Pup track list is messed up, pointer to freed memory!\n");
             break;
         }
-
-        if ( pTrack->trackNum == (int)STDMEMORY_FREEDPTR )
-        {
-            SITHLOG_ERROR("Pup track list is messed up, pointer to freed memory!\n");
-            break;
-        }
-
-        pNextTrack = pTrack->pNextTrack;
 
         rdPuppet_RemoveTrack(pThing->renderData.pPuppet, pTrack->trackNum);
-        if ( pTrack->pNextTrack != STDMEMORY_FREEDPTR )
-        {
-            STDFREE(pTrack);
-        }
+        sithPuppet_FreeTrack(pThing, pTrack); // nothing if a callback freed it already
     }
 
     pThing->pPuppetState->pFirstTrack = NULL;
