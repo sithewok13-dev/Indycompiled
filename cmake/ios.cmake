@@ -25,7 +25,8 @@ set(INDY_IOS_BUILD_DATE "$ENV{SW_BUILD_DATE}")
 execute_process(COMMAND git -C "${CMAKE_SOURCE_DIR}" rev-parse --short=8 HEAD
                 OUTPUT_VARIABLE INDY_IOS_COMMIT OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
 
-function(_indy_ios_fixup)
+# Called from Jones3D/CMakeLists.txt, where Jones3D_DLL is made: add_custom_command(TARGET) must be in its directory
+function(indy_ios_package)
     set(app "${CMAKE_BINARY_DIR}/InfernalMachine.app")
     set_target_properties(Jones3D_DLL PROPERTIES OUTPUT_NAME InfernalMachine MACOSX_BUNDLE FALSE)
     target_link_libraries(Jones3D_DLL PRIVATE "${ANGLE_FRAMEWORKS}/libEGL.framework/libEGL")
@@ -48,4 +49,3 @@ function(_indy_ios_fixup)
         COMMAND ${CMAKE_COMMAND} -E echo "Built ${app}"
         VERBATIM)
 endfunction()
-cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _indy_ios_fixup)

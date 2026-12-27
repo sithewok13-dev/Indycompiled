@@ -51,6 +51,10 @@ else()
 set_target_properties(Jones3D_DLL PROPERTIES OUTPUT_NAME "Jones3D")
 endif()
 
+if(INDY_IOS) # the iOS app bundle (cmake/ios.cmake)
+    indy_ios_package()
+endif()
+
 # Add include to Jones3D.dll
 target_include_directories(Jones3D_DLL PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 
