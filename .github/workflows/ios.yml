@@ -134,7 +134,7 @@ jobs:
           export ANGLE_ROOT="$GITHUB_WORKSPACE/angle-prebuilt"
           export IOS_BUNDLE_VERSION="${{ github.run_number }}"
           cmake -S . -B Build/ios -G Ninja --toolchain cmake/toolchains/ios-arm64.cmake \
-            -DCMAKE_BUILD_TYPE=RelWithDebInfo
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo -DJONES3D_BUILD_PROGRAMS=OFF
           cmake --build Build/ios -- -k 0 2>&1 | tee build.log | grep -E 'error|warning: implicit|FAILED|Built ' || true
           test "${PIPESTATUS[0]}" = 0 || { grep -E -B2 -A6 'error:' build.log | head -200; exit 1; }
           test -x Build/ios/InfernalMachine.app/InfernalMachine
